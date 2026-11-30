@@ -1134,6 +1134,7 @@ function renderLineChart() {
         symbol: "circle",
         symbolSize: 3,
         connectNulls: false,
+        z: 3,
         itemStyle: { color: f.color },
         lineStyle: { width: 2, color: f.color },
         emphasis: { focus: "series" }
@@ -1150,6 +1151,7 @@ function renderLineChart() {
         symbol: "circle",
         symbolSize: 2,
         connectNulls: false,
+        z: 2,
         itemStyle: { color: yestColors[fi] },
         lineStyle: { width: 1, color: yestColors[fi] },
         emphasis: { focus: "series" }
@@ -1164,6 +1166,7 @@ function renderLineChart() {
       symbol: "circle",
       symbolSize: 3,
       connectNulls: false,
+      z: 3,
       itemStyle: { color: f.color },
       lineStyle: { width: 2, color: f.color },
       emphasis: { focus: "series" }
@@ -1179,6 +1182,7 @@ function renderLineChart() {
         symbol: "circle",
         symbolSize: 2,
         connectNulls: false,
+        z: 2,
         itemStyle: { color: lwColors[fi] },
         lineStyle: { width: 1, color: lwColors[fi] },
         emphasis: { focus: "series" }
@@ -1485,9 +1489,10 @@ function deltaYAxis(arrs, maxCap) {
   if (maxV <= 0) {
     interval = 1; yMax = 5;
   } else {
+    // 增幅通常很小，补充小数档位，避免微小涨幅刻度过粗
     const raw = maxV * 1.05;
-    interval = 0.5;
-    for (const c of [0.5, 1, 2, 5, 10, 20]) {
+    interval = 0.01;
+    for (const c of [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20]) {
       interval = c;
       if (Math.ceil(raw / c) <= 6) break;
     }
@@ -1643,8 +1648,7 @@ function renderDeltaWeekChart() {
   }
 
   const yAxisCfg = deltaYAxis(
-    [todayCurve, cmpCurve].filter(Boolean).map(c => c.arr),
-    deltaDimWeek === "综合得分" ? 0.1 : 1
+    [todayCurve, cmpCurve].filter(Boolean).map(c => c.arr)
   );
 
   chartDeltaWeek.setOption({
