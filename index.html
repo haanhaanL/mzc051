@@ -1608,8 +1608,8 @@ function renderDeltaWeekChart() {
     emphasis: { focus: "series" }
   }];
 
-  // 周榜涨幅 y 轴：固定 0~0.3，最高点 0.3
-  const yAxisCfg = { min: 0, max: 0.3, interval: 0.1 };
+  // 纵轴按所选日期的最大增幅定轴，随 tab（指标）自适应
+  const yAxisCfg = deltaYAxis([selCurve ? selCurve.arr : []]);
 
   chartDeltaWeek.setOption({
     tooltip: {
