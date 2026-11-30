@@ -404,6 +404,13 @@ h1 { text-align: center; color: #ea3690; font-size: 18px; margin: 10px 0; }
           <button class="range-btn" data-dim="畅销度">畅销度</button>
           <button class="range-btn" data-dim="推荐度">推荐度</button>
         </div>
+        <div class="range-tabs" id="deltaDatePickerRow" style="justify-content:center;">
+          <label style="font-size:11px;color:#999;display:flex;align-items:center;gap:6px;">
+            对比日期
+            <input type="date" id="deltaCompareDate" min="2026-11-16"
+                   style="font-size:11px;padding:2px 6px;border:1px solid rgba(234,54,144,0.35);border-radius:10px;color:#ea3690;font-family:inherit;background:#fff;">
+          </label>
+        </div>
         <div class="chart-legend-text" id="deltaLegend"></div>
         <div class="chart-wrapper-flex" id="chartDelta"></div>
       </div>
@@ -415,6 +422,13 @@ h1 { text-align: center; color: #ea3690; font-size: 18px; margin: 10px 0; }
           <button class="range-btn" data-dim="播放热度">播放热度</button>
           <button class="range-btn" data-dim="畅销度">畅销度</button>
           <button class="range-btn" data-dim="推荐度">推荐度</button>
+        </div>
+        <div class="range-tabs" id="deltaWeekDatePickerRow" style="justify-content:center;">
+          <label style="font-size:11px;color:#999;display:flex;align-items:center;gap:6px;">
+            对比日期
+            <input type="date" id="deltaWeekCompareDate" min="2026-11-16"
+                   style="font-size:11px;padding:2px 6px;border:1px solid rgba(234,54,144,0.35);border-radius:10px;color:#ea3690;font-family:inherit;background:#fff;">
+          </label>
         </div>
         <div class="chart-legend-text" id="deltaWeekLegend"></div>
         <div class="chart-wrapper-flex" id="chartDeltaWeek"></div>
@@ -447,6 +461,7 @@ const TABLE_FIELDS = [
 const DELTA_DIMS = ["播放热度", "畅销度", "推荐度"];
 const DELTA_COLORS = { "播放热度": "#7c3aed", "畅销度": "#f97316", "推荐度": "#00c853", "综合得分": "#ea3690" };
 const DELTA_YEST_COLORS = { "播放热度": "#d6befe", "畅销度": "#ffcaa5", "推荐度": "#91eeb8", "综合得分": "#ff9dce" };
+const EARLIEST_DATE_KEY = "2026-11-16";
 
 let dailyRows = [], weeklyRows = [], weiboRows = [], hourlyRows = [];
 let lineTab = "daily";
@@ -1301,46 +1316,54 @@ function hourDiffArr(vals, dp = 2) {
   return out;
 }
 
+// —— 日榜增幅图：今日曲线常显 + 日期选择器（默认前一日，最早 2026-11-16）——
+let deltaCompareKey = null;
+
 function renderDeltaChart() {
   const series = dailySeries();
   const legendEl = document.getElementById("deltaLegend");
   const color = DELTA_COLORS[deltaDim];
   const yestColor = DELTA_YEST_COLORS[deltaDim];
+  const input = document.getElementById("deltaCompareDate");
+
+  // 可选日期集合：近 7 天历史日，且不早于 2026-11-16
+  const availKeys = series.prevDays
+    .map(d => d.key)
+    .filter(k => k >= EARLIEST_DATE_KEY);
+
+  // 初始化/纠正选中日期：默认前一日；若前一日早于 11/16 或缺失，取最近可用日
+  if (!deltaCompareKey || !availKeys.includes(deltaCompareKey)) {
+    deltaCompareKey = (series.yestKey && availKeys.includes(series.yestKey))
+      ? series.yestKey
+      : (availKeys[availKeys.length - 1] || null);
+  }
+
+  if (input) {
+    input.min = EARLIEST_DATE_KEY;
+    input.max = series.todayKey || "";
+    if (deltaCompareKey) input.value = deltaCompareKey;
+  }
 
   const todayDelta = hourDiffArr(series.data[deltaDim]);
-  const prevDeltas = series.prevDays.map(d => ({ key: d.key, data: hourDiffArr(d.data[deltaDim]) }));
-  const yest = prevDeltas.length ? prevDeltas[prevDeltas.length - 1] : null;
-  const older = prevDeltas.slice(0, -1);
+  const cmpDay = series.prevDays.find(d => d.key === deltaCompareKey) || null;
+  const cmpDelta = cmpDay ? hourDiffArr(cmpDay.data[deltaDim]) : null;
 
   if (legendEl) {
-    const yestDate = series.yestKey ? shortDate(series.yestKey) : "-";
     legendEl.innerHTML =
       `<span class="item"><span class="dot" style="background:${color}"></span>今日</span>`
-      + `<span class="item"><span class="dot" style="background:${yestColor}"></span>${yestDate}</span>`
-      + `<span class="item"><span class="dot" style="background:#ccc"></span>其余近5天</span>`;
+      + (cmpDay
+        ? `<span class="item"><span class="dot" style="background:${yestColor}"></span>${shortDate(cmpDay.key)}</span>`
+        : "");
   }
 
   if (!chartDelta) chartDelta = echarts.init(document.getElementById("chartDelta"));
 
   const seriesOpt = [];
-  older.forEach(p => {
+  if (cmpDelta) {
     seriesOpt.push({
-      name: shortDate(p.key),
+      name: shortDate(cmpDay.key),
       type: "line",
-      data: p.data,
-      smooth: false,
-      symbol: "none",
-      connectNulls: false,
-      itemStyle: { color: "#ccc" },
-      lineStyle: { width: 1, color: "#ccc" },
-      emphasis: { focus: "series" }
-    });
-  });
-  if (yest) {
-    seriesOpt.push({
-      name: shortDate(yest.key) + "（昨日）",
-      type: "line",
-      data: yest.data,
+      data: cmpDelta,
       smooth: false,
       symbol: "circle",
       symbolSize: 2,
@@ -1363,7 +1386,7 @@ function renderDeltaChart() {
     emphasis: { focus: "series" }
   });
 
-  const yAxisCfg = deltaYAxis([todayDelta, ...prevDeltas.map(p => p.data)]);
+  const yAxisCfg = deltaYAxis([todayDelta, ...(cmpDelta ? [cmpDelta] : [])]);
 
   chartDelta.setOption({
     tooltip: {
@@ -1440,10 +1463,9 @@ function deltaYAxis(arrs, maxCap) {
   return { min: 0, max: yMax, interval: interval };
 }
 
-// 周榜增幅：数据取周榜（weekly.csv），每条曲线窗口为当天 00:26 → 次日 00:16，每小时取一个点；
-// 增幅为与上一小时点之差（非累计）
+// —— 周榜增幅：数据取周榜（weekly.csv），每条曲线窗口为当天 00:26 → 次日 00:16，每小时取一个点；
+// 增幅为与上一小时点之差（非累计）。返回全部可用日期曲线，供日期选择器使用 ——
 function deltaWeekSeries() {
-  // 窗口起点(≥00:26)的行归属当天；≤00:16 的行为前一天窗口的收尾
   const groups = new Map(), closePool = new Map();
   for (const r of weeklyRows) {
     const dt = parseTime(r["时间"]);
@@ -1460,7 +1482,6 @@ function deltaWeekSeries() {
     }
   }
   const allKeys = [...groups.keys()].sort();
-  const keys = allKeys.slice(-7);
   const p2 = n => String(n).padStart(2, "0");
 
   function addDay(k) {
@@ -1488,7 +1509,7 @@ function deltaWeekSeries() {
   }
 
   const slotIdx = new Map(), axis = [], labels = [];
-  const raw = keys.map(k => ({ key: k, pts: curveOfDay(k) }));
+  const raw = allKeys.map(k => ({ key: k, pts: curveOfDay(k) }));
   const labOf = p => p.closing
     ? `次日${p2(p.dt.getHours())}:${p2(p.dt.getMinutes())}`
     : `${p2(p.dt.getHours())}:${p2(p.dt.getMinutes())}`;
@@ -1506,50 +1527,61 @@ function deltaWeekSeries() {
     return { key, arr: hourDiffArr(vals, deltaDimWeek === "综合得分" ? 5 : 2) };
   });
 
-  return { axis, labels, curves, todayKey: keys.length ? keys[keys.length - 1] : null, yestKey: keys.length > 1 ? keys[keys.length - 2] : null };
+  return {
+    axis, labels, curves,
+    todayKey: allKeys.length ? allKeys[allKeys.length - 1] : null,
+    yestKey: allKeys.length > 1 ? allKeys[allKeys.length - 2] : null,
+    allKeys
+  };
 }
+
+let deltaWeekCompareKey = null;
 
 function renderDeltaWeekChart() {
   const series = deltaWeekSeries();
   const legendEl = document.getElementById("deltaWeekLegend");
   const color = DELTA_COLORS[deltaDimWeek];
   const yestColor = DELTA_YEST_COLORS[deltaDimWeek];
+  const input = document.getElementById("deltaWeekCompareDate");
 
-  const yestIdx = series.curves.findIndex(c => c.key === series.yestKey);
-  const todayIdx = series.curves.findIndex(c => c.key === series.todayKey);
-  const older = series.curves.filter((c, i) => i !== todayIdx && i !== yestIdx);
-  const yest = yestIdx >= 0 ? series.curves[yestIdx] : null;
-  const today = todayIdx >= 0 ? series.curves[todayIdx] : null;
+  const availKeys = series.allKeys || [];
+
+  // 初始化/纠正：默认前一日，最早不早于 2026-11-16
+  if (!deltaWeekCompareKey || !availKeys.includes(deltaWeekCompareKey)) {
+    deltaWeekCompareKey = (series.yestKey && availKeys.includes(series.yestKey))
+      ? series.yestKey
+      : (availKeys[availKeys.length - 1] || null);
+  }
+  if (deltaWeekCompareKey && deltaWeekCompareKey < EARLIEST_DATE_KEY) {
+    const after = availKeys.filter(k => k >= EARLIEST_DATE_KEY);
+    deltaWeekCompareKey = after.length ? after[after.length - 1] : null;
+  }
+
+  const todayCurve = series.curves.find(c => c.key === series.todayKey) || null;
+  const cmpCurve = series.curves.find(c => c.key === deltaWeekCompareKey) || null;
+
+  if (input) {
+    input.min = EARLIEST_DATE_KEY;
+    input.max = series.todayKey || "";
+    if (deltaWeekCompareKey) input.value = deltaWeekCompareKey;
+  }
 
   if (legendEl) {
-    const yestDate = series.yestKey ? shortDate(series.yestKey) : "-";
     legendEl.innerHTML =
       `<span class="item"><span class="dot" style="background:${color}"></span>今日</span>`
-      + `<span class="item"><span class="dot" style="background:${yestColor}"></span>${yestDate}</span>`
-      + `<span class="item"><span class="dot" style="background:#ccc"></span>其余近5天</span>`;
+      + (cmpCurve
+        ? `<span class="item"><span class="dot" style="background:${yestColor}"></span>${shortDate(cmpCurve.key)}</span>`
+        : "");
   }
 
   if (!chartDeltaWeek) chartDeltaWeek = echarts.init(document.getElementById("chartDeltaWeek"));
 
   const seriesOpt = [];
-  older.forEach(c => {
+  if (cmpCurve) {
     seriesOpt.push({
-      name: shortDate(c.key),
+      name: shortDate(cmpCurve.key),
       type: "line",
-      data: c.arr,
-      smooth: false,
-      symbol: "none",
-      connectNulls: true,
-      itemStyle: { color: "#ccc" },
-      lineStyle: { width: 1, color: "#ccc" },
-      emphasis: { focus: "series" }
-    });
-  });
-  if (yest) {
-    seriesOpt.push({
-      name: shortDate(yest.key) + "（昨日）",
-      type: "line",
-      data: yest.arr,
+      data: cmpCurve.arr,
       smooth: false,
       symbol: "circle",
       symbolSize: 2,
@@ -1559,11 +1591,11 @@ function renderDeltaWeekChart() {
       emphasis: { focus: "series" }
     });
   }
-  if (today) {
+  if (todayCurve) {
     seriesOpt.push({
       name: "今日",
       type: "line",
-      data: today.arr,
+      data: todayCurve.arr,
       smooth: false,
       symbol: "circle",
       symbolSize: 3,
@@ -1574,7 +1606,10 @@ function renderDeltaWeekChart() {
     });
   }
 
-  const yAxisCfg = deltaYAxis(series.curves.map(c => c.arr), deltaDimWeek === "综合得分" ? 0.1 : 1);
+  const yAxisCfg = deltaYAxis(
+    [todayCurve, cmpCurve].filter(Boolean).map(c => c.arr),
+    deltaDimWeek === "综合得分" ? 0.1 : 1
+  );
 
   chartDeltaWeek.setOption({
     tooltip: {
@@ -1800,20 +1835,34 @@ function setupDdl(id, onChange) {
   const day = monday.getDay();
   monday.setDate(monday.getDate() + (day === 0 ? -6 : 1 - day));
   monday.setHours(0, 0, 0, 0);
+
+  // 2026-11-16 所在的周（周一）作为最早可选周
+  const EARLIEST = new Date(2026, 10, 16); // 2026-11-16
+  const eDay = EARLIEST.getDay();
+  EARLIEST.setDate(EARLIEST.getDate() + (eDay === 0 ? -6 : 1 - eDay));
+  EARLIEST.setHours(0, 0, 0, 0);
+
+  // 从当前周往前推，直到不早于 EARLIEST
   const opts = [];
-  for (let o = 0; o >= -1; o--) {
+  for (let o = 0; ; o--) {
     const d0 = new Date(monday);
     d0.setDate(d0.getDate() + o * 7);
+    if (d0 < EARLIEST) break;
     const d1 = new Date(d0);
     d1.setDate(d1.getDate() + 6);
     opts.push({ value: String(o), label: `${shortDate(dateKey(d0))}-${shortDate(dateKey(d1))}` });
   }
-  list.innerHTML = opts.map(opt =>
-    `<div class="mode-ddl-opt${opt.value === "0" ? " selected" : ""}" data-value="${opt.value}">${opt.label}</div>`
+
+  list.innerHTML = opts.map((opt, i) =>
+    `<div class="mode-ddl-opt${i === 0 ? " selected" : ""}" data-value="${opt.value}">${opt.label}</div>`
   ).join("");
   ddl.dataset.value = opts[0].value;
   ddl.querySelector(".mode-ddl-text").textContent = opts[0].label;
   ddl._weekOpts = opts;
+
+  // 周数变多，下拉列表加最大高度 + 滚动
+  list.style.maxHeight = "260px";
+  list.style.overflowY = "auto";
 })();
 setupDdl("dimsWeekDdl", val => {
   dimsWeekOffset = parseInt(val, 10) || 0;
@@ -1850,6 +1899,26 @@ document.querySelectorAll('#deltaDimWeekTabs .range-btn').forEach(btn => {
     renderDeltaWeekChart();
   });
 });
+
+// 日期选择器事件
+(function () {
+  const input = document.getElementById("deltaCompareDate");
+  if (!input) return;
+  input.addEventListener("change", function () {
+    if (!this.value) return;
+    deltaCompareKey = this.value;
+    renderDeltaChart();
+  });
+})();
+(function () {
+  const input = document.getElementById("deltaWeekCompareDate");
+  if (!input) return;
+  input.addEventListener("change", function () {
+    if (!this.value) return;
+    deltaWeekCompareKey = this.value;
+    renderDeltaWeekChart();
+  });
+})();
 
 function exportName(card) {
   let base = "";
