@@ -23,7 +23,7 @@ h1 { text-align: center; color: #ea3690; font-size: 18px; margin: 10px 0; }
 .headline-deltas { display: flex; justify-content: center; margin: -4px 0 14px 0; }
 .headline-deltas .delta-box {
     display: grid;
-    grid-template-columns: 48px 56px 1px repeat(3, 78px);
+    grid-template-columns: 48px 40px 56px 1px repeat(3, 78px);
     align-items: center;
     column-gap: 8px;
     row-gap: 6px;
@@ -43,6 +43,9 @@ h1 { text-align: center; color: #ea3690; font-size: 18px; margin: 10px 0; }
 }
 .headline-deltas .delta-line.daily .delta-badge { background: #fff4e5; color: #fa8c16; }
 .headline-deltas .delta-line.weekly .delta-badge { background: #fde7f1; color: #ea3690; }
+.headline-deltas .delta-rank {
+    font-weight: bold; font-size: 13px; text-align: center; color: #ea3690;
+}
 .headline-deltas .delta-total,
 .headline-deltas .delta-dim { font-weight: bold; font-size: 13px; text-align: center; }
 .headline-deltas .delta-divider { width: 1px; height: 16px; background: rgba(234,54,144,0.20); justify-self: center; }
@@ -262,7 +265,7 @@ h1 { text-align: center; color: #ea3690; font-size: 18px; margin: 10px 0; }
     .tables-row .table-card { flex: 1 1 100%; }
 
     .headline-deltas .delta-box {
-        grid-template-columns: 44px 52px 1px repeat(3, 64px);
+        grid-template-columns: 44px 36px 52px 1px repeat(3, 64px);
         column-gap: 6px; padding: 6px 12px; font-size: 11px;
     }
     .headline-deltas .delta-total,
@@ -526,10 +529,12 @@ function shortDate(k) {
 function computeHeadlineDeltas() {
   let dailyDelta = "-";
   let weeklyDelta = "-";
+  let dailyRank = "-", weeklyRank = "-";
   const dailyDimDeltas = { "播放热度": "-", "畅销度": "-", "推荐度": "-" };
   const weeklyDimDeltas = { "播放热度": "-", "畅销度": "-", "推荐度": "-" };
   const DIMS = ["播放热度", "畅销度", "推荐度"];
   const num = v => { const n = parseFloat(v); return isNaN(n) ? null : n; };
+  const rankOf = r => r && (r["排名"] + "").trim() ? (r["排名"] + "").trim() : "-";
 
   // —— 1. 日榜涨幅：当前业务日最后一条 − 当日 06:06（00:16 归前一天）——
   const dGroups = new Map();
@@ -550,6 +555,7 @@ function computeHeadlineDeltas() {
       const a = num(latest.r["综合得分"]);
       const b = num(six.r["综合得分"]);
       if (a !== null && b !== null) dailyDelta = (a - b).toFixed(2);
+      dailyRank = rankOf(latest.r);
       DIMS.forEach(d => {
         const x = num(latest.r[d]);
         const y = num(six.r[d]);
@@ -571,6 +577,14 @@ function computeHeadlineDeltas() {
       });
     }
   }
+
+  let wkLatest = null;
+  for (const r of weeklyRows) {
+    const dt = parseTime(r["时间"]);
+    if (!dt) continue;
+    if (!wkLatest || dt > wkLatest.dt) wkLatest = { dt, r };
+  }
+  if (wkLatest) weeklyRank = rankOf(wkLatest.r);
 
   // —— 3. 日榜目标需求：取最新整点6分数据，目标 − 该分数，除以剩余小时数 ——
   const TARGET = { "播放热度": 90, "畅销度": 85, "推荐度": 96 };
@@ -600,10 +614,10 @@ function computeHeadlineDeltas() {
     }
   });
 
-  return { dailyDelta, weeklyDelta, dailyDimDeltas, weeklyDimDeltas, dailyTargetNeed };
+  return { dailyDelta, weeklyDelta, dailyRank, weeklyRank, dailyDimDeltas, weeklyDimDeltas, dailyTargetNeed };
 }
 function renderHeadlineDeltas() {
-  const { dailyDelta, weeklyDelta, dailyDimDeltas, weeklyDimDeltas, dailyTargetNeed } = computeHeadlineDeltas();
+  const { dailyDelta, weeklyDelta, dailyRank, weeklyRank, dailyDimDeltas, weeklyDimDeltas, dailyTargetNeed } = computeHeadlineDeltas();
   const el = document.getElementById("headlineDeltas");
   if (!el) return;
   const DIMS = ["播放热度", "畅销度", "推荐度"];
@@ -617,12 +631,13 @@ function renderHeadlineDeltas() {
     const n = parseFloat(v);
     return isNaN(n) ? "flat" : (n > 0 ? "up" : (n < 0 ? "down" : "flat"));
   };
-  const buildLine = (label, total, dims, typeCls) => {
+  const buildLine = (label, rank, total, dims, typeCls) => {
     const dimsHtml = DIMS.map(d =>
       `<span class="delta-dim ${clsOne(dims[d])}">${fmtOne(dims[d])}</span>`
     ).join("");
     return `<div class="delta-line ${typeCls}">`
       + `<span class="delta-badge">${label}</span>`
+      + `<span class="delta-rank">${rank}</span>`
       + `<span class="delta-total ${clsOne(total)}">${fmtOne(total)}</span>`
       + `<span class="delta-divider"></span>`
       + dimsHtml
@@ -638,12 +653,13 @@ function renderHeadlineDeltas() {
     `<div class="delta-box">`
     + `<div class="delta-head">`
     + `<span></span>`
+    + `<span class="delta-dim-head">排名</span>`
     + `<span class="delta-dim-head">总分</span>`
     + `<span></span>`
     + DIMS.map(d => `<span class="delta-dim-head">${d}</span>`).join("")
     + `</div>`
-    + buildLine("日榜", dailyDelta, dailyDimDeltas, "daily")
-    + buildLine("周榜", weeklyDelta, weeklyDimDeltas, "weekly")
+    + buildLine("日榜", dailyRank, dailyDelta, dailyDimDeltas, "daily")
+    + buildLine("周榜", weeklyRank, weeklyDelta, weeklyDimDeltas, "weekly")
     + targetLine
     + needLine
     + `</div>`;
@@ -1340,7 +1356,8 @@ function renderDeltaChart() {
 
   if (input) {
     input.min = EARLIEST_DATE_KEY;
-    input.max = series.todayKey || "";
+    // 不可选今日：最大可选日期为最近一个历史日
+    input.max = availKeys.length ? availKeys[availKeys.length - 1] : "";
     if (deltaCompareKey) input.value = deltaCompareKey;
   }
 
@@ -1430,6 +1447,9 @@ function renderDeltaChart() {
       axisLabel: {
         fontSize: 10,
         color: "#888",
+        // 固定标签宽度，数据变化时纵轴与图表左边界不再移动
+        width: 30,
+        overflow: "truncate",
         formatter: function (v) { return (v > 0 ? "+" : "") + v; }
       },
       axisLine: { lineStyle: { color: "#f0d6e4" } },
@@ -1544,7 +1564,8 @@ function renderDeltaWeekChart() {
   const yestColor = DELTA_YEST_COLORS[deltaDimWeek];
   const input = document.getElementById("deltaWeekCompareDate");
 
-  const availKeys = series.allKeys || [];
+  // 可选日期集合：不含今日（今日曲线常显，仅对比日期可选），且不早于 2026-11-16
+  const availKeys = (series.allKeys || []).filter(k => k !== series.todayKey);
 
   // 初始化/纠正：默认前一日，最早不早于 2026-11-16
   if (!deltaWeekCompareKey || !availKeys.includes(deltaWeekCompareKey)) {
@@ -1562,7 +1583,8 @@ function renderDeltaWeekChart() {
 
   if (input) {
     input.min = EARLIEST_DATE_KEY;
-    input.max = series.todayKey || "";
+    // 不可选今日：最大可选日期为最近一个历史日
+    input.max = availKeys.length ? availKeys[availKeys.length - 1] : "";
     if (deltaWeekCompareKey) input.value = deltaWeekCompareKey;
   }
 
@@ -1653,6 +1675,9 @@ function renderDeltaWeekChart() {
       axisLabel: {
         fontSize: 10,
         color: "#888",
+        // 固定标签宽度，数据变化时纵轴与图表左边界不再移动
+        width: 30,
+        overflow: "truncate",
         formatter: function (v) { return (v > 0 ? "+" : "") + v; }
       },
       axisLine: { lineStyle: { color: "#f0d6e4" } },
