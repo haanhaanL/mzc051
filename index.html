@@ -1213,26 +1213,8 @@ function renderLineChart() {
     emphasis: { focus: "series" }
   }));
 
-  let min = Infinity, max = -Infinity;
-  const scan = arr => arr.forEach(v => {
-    if (v !== null && v !== undefined && !isNaN(v)) {
-      if (v < min) min = v;
-      if (v > max) max = v;
-    }
-  });
-  if (selArrs) Object.values(selArrs).forEach(scan);
-
-  let yMin, yMax;
-  if (!isFinite(min) || !isFinite(max)) {
-    yMin = 0; yMax = 100;
-  } else {
-    const pad = Math.max((max - min) * 0.1, 1);
-    yMin = Math.floor((min - pad) / 5) * 5;
-    yMax = Math.ceil((max + pad) / 5) * 5;
-    if (yMax > 100) yMax = 100;
-    if (yMax <= yMin) yMax = yMin + 5;
-    if (yMin < 0) yMin = 0;
-  }
+  // 纵轴固定 0~100（日榜/周榜同）
+  let yMin = 0, yMax = 100;
 
   chartLine.setOption({
     tooltip: {
@@ -1426,6 +1408,7 @@ function renderDeltaChart() {
     emphasis: { focus: "series" }
   }];
 
+  // 纵轴按所选日期的最大增幅定轴，切日期随数据变化
   const yAxisCfg = deltaYAxis([selArr || []]);
 
   chartDelta.setOption({
