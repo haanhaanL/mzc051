@@ -1029,7 +1029,7 @@ function buildWeeklyCurve(monday) {
     }
   }
 
-  // 收尾点：下周一 00:16（本周期结束），无数据则不追加
+  // 收尾点：下周一 00:16（本周期结束），默认追加；无数据时值为空
   const closeKey = dateKey(new Date(monday.getTime() + 7 * 86400000));
   let closePt = null;
   for (const { dt, r } of weeklyRows.map(r => ({ dt: parseTime(r["时间"]), r }))) {
@@ -1038,13 +1038,11 @@ function buildWeeklyCurve(monday) {
     if (dt.getHours() !== 0 || dt.getMinutes() !== 16) continue;
     if (!closePt || dt > closePt.dt) closePt = { dt, r };
   }
-  if (closePt) {
-    labels.push("次日00:16");
-    axisLabels.push("");
-    for (const m of METRICS) data[m].push(
-      m === "综合得分" ? weekScoreVal(closePt.r) : (parseFloat(closePt.r[m]) || null)
-    );
-  }
+  labels.push("次日00:16");
+  axisLabels.push("");
+  for (const m of METRICS) data[m].push(
+    closePt ? (m === "综合得分" ? weekScoreVal(closePt.r) : (parseFloat(closePt.r[m]) || null)) : null
+  );
   return { labels, axisLabels, data, list };
 }
 
