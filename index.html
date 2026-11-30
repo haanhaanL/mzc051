@@ -331,7 +331,7 @@ h1 { text-align: center; color: #ea3690; font-size: 18px; margin: 10px 0; }
     <div class="tables-row">
       <div class="card table-card">
         <div class="title-row">
-          <div class="title" id="dataTableTitle">由你榜-官方CD · 最近 12 条</div>
+          <div class="title" id="dataTableTitle">由你榜 · 最近 12 条</div>
           <div class="mode-tabs" id="modeTabs">
             <button class="mode-btn active" data-mode="official">官方</button>
             <button class="mode-btn" data-mode="hourly">每小时</button>
@@ -751,12 +751,6 @@ function renderTable() {
   // 每日模式行数较少，取消表格 height:100% 拉伸，保持行高与其他 tab 一致
   const tblEl = document.getElementById("data-table");
   if (tblEl) tblEl.style.height = (tableMode === "perday") ? "auto" : "";
-  const titleEl = document.getElementById("dataTableTitle");
-  if (titleEl) {
-    titleEl.textContent = tableMode === "hourly"
-      ? "由你榜-每小时 · 最近 12 条"
-      : (tableMode === "perday" ? "由你榜-周榜 · 最近 14 天" : "由你榜-官方CD · 最近 12 条");
-  }
 
   if (tableMode === "perday") {
     const { keys, map } = perDayDeltas();
