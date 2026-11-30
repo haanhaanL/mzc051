@@ -238,6 +238,16 @@ h1 { text-align: center; color: #ea3690; font-size: 18px; margin: 10px 0; }
     cursor: pointer; outline: none; font-family: inherit;
 }
 .range-btn.active { background: #ea3690; color: #fff; border-color: #ea3690; }
+.delta-date {
+    font-size: 11px; padding: 3px 12px; border-radius: 999px;
+    border: 1px solid rgba(234,54,144,0.35); background-color: #fff; color: #ea3690;
+    font-family: inherit; outline: none; cursor: pointer;
+}
+.delta-date:hover { background-color: #fde7f1; }
+.delta-date::-webkit-calendar-picker-indicator {
+    opacity: 0.85; cursor: pointer;
+    filter: invert(45%) sepia(92%) saturate(3200%) hue-rotate(295deg) brightness(95%);
+}
 .chart-legend-text { text-align: center; font-size: 12px; color: #666; margin: 0 8px 6px 8px; line-height: 1.8; }.chart-legend-text .item { display: inline-block; margin: 0 5px; }
 .chart-legend-text .dot {
     display: inline-block; width: 8px; height: 8px; border-radius: 50%;
@@ -389,7 +399,6 @@ h1 { text-align: center; color: #ea3690; font-size: 18px; margin: 10px 0; }
       <div class="card chart-card">
         <div class="chart-title-row">
           <div class="title" id="lineTitle">分数趋势</div>
-          <button class="export-btn">导出</button>
         </div>
         <div class="range-tabs" data-chart="lineRange">
           <button class="range-btn active" data-range="daily">日榜</button>
@@ -410,8 +419,7 @@ h1 { text-align: center; color: #ea3690; font-size: 18px; margin: 10px 0; }
         <div class="range-tabs" id="deltaDatePickerRow" style="justify-content:center;">
           <label style="font-size:11px;color:#999;display:flex;align-items:center;gap:6px;">
             对比日期
-            <input type="date" id="deltaCompareDate" min="2026-11-16"
-                   style="font-size:11px;padding:2px 6px;border:1px solid rgba(234,54,144,0.35);border-radius:10px;color:#ea3690;font-family:inherit;background:#fff;">
+            <input type="date" id="deltaCompareDate" min="2026-11-16" class="delta-date">
           </label>
         </div>
         <div class="chart-legend-text" id="deltaLegend"></div>
@@ -429,8 +437,7 @@ h1 { text-align: center; color: #ea3690; font-size: 18px; margin: 10px 0; }
         <div class="range-tabs" id="deltaWeekDatePickerRow" style="justify-content:center;">
           <label style="font-size:11px;color:#999;display:flex;align-items:center;gap:6px;">
             对比日期
-            <input type="date" id="deltaWeekCompareDate" min="2026-11-16"
-                   style="font-size:11px;padding:2px 6px;border:1px solid rgba(234,54,144,0.35);border-radius:10px;color:#ea3690;font-family:inherit;background:#fff;">
+            <input type="date" id="deltaWeekCompareDate" min="2026-11-16" class="delta-date">
           </label>
         </div>
         <div class="chart-legend-text" id="deltaWeekLegend"></div>
@@ -1358,6 +1365,7 @@ function renderDeltaChart() {
   const legendEl = document.getElementById("deltaLegend");
   const color = DELTA_COLORS[deltaDim];
   const yestColor = DELTA_YEST_COLORS[deltaDim];
+
   const input = document.getElementById("deltaCompareDate");
 
   // 可选日期集合：全部历史日（不早于 2026-11-16），今日不可选
@@ -1647,9 +1655,8 @@ function renderDeltaWeekChart() {
     });
   }
 
-  const yAxisCfg = deltaYAxis(
-    [todayCurve, cmpCurve].filter(Boolean).map(c => c.arr)
-  );
+  // 周榜涨幅 y 轴：固定 0~0.5，共 5 个间隔
+  const yAxisCfg = { min: 0, max: 0.5, interval: 0.1 };
 
   chartDeltaWeek.setOption({
     tooltip: {
