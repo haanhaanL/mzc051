@@ -1028,6 +1028,23 @@ function buildWeeklyCurve(monday) {
       );
     }
   }
+
+  // 收尾点：下周一 00:16（本周期结束），无数据则不追加
+  const closeKey = dateKey(new Date(monday.getTime() + 7 * 86400000));
+  let closePt = null;
+  for (const { dt, r } of weeklyRows.map(r => ({ dt: parseTime(r["时间"]), r }))) {
+    if (!dt) continue;
+    if (dateKey(dt) !== closeKey) continue;
+    if (dt.getHours() !== 0 || dt.getMinutes() !== 16) continue;
+    if (!closePt || dt > closePt.dt) closePt = { dt, r };
+  }
+  if (closePt) {
+    labels.push("次日00:16");
+    axisLabels.push("");
+    for (const m of METRICS) data[m].push(
+      m === "综合得分" ? weekScoreVal(closePt.r) : (parseFloat(closePt.r[m]) || null)
+    );
+  }
   return { labels, axisLabels, data, list };
 }
 
@@ -1649,8 +1666,8 @@ function renderDeltaWeekChart() {
     });
   }
 
-  // 周榜涨幅 y 轴：固定 0~0.5，共 5 个间隔
-  const yAxisCfg = { min: 0, max: 0.5, interval: 0.1 };
+  // 周榜涨幅 y 轴：固定 0~0.3，最高点 0.3
+  const yAxisCfg = { min: 0, max: 0.3, interval: 0.1 };
 
   chartDeltaWeek.setOption({
     tooltip: {
