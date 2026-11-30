@@ -966,12 +966,26 @@ function dailySeries() {
     return { key: k, data };
   });
 
+  // 全部历史日（供增幅图对比日期选择，不限于近 7 日）
+  const allPrevDays = allKeys.slice(0, -1).map(k => {
+    const slots = buildBySlot(k);
+    const data = { "综合得分": [], "播放热度": [], "畅销度": [], "推荐度": [] };
+    for (const slot of fullSlots) {
+      const p = slots.get(slot);
+      for (const m of METRICS) {
+        data[m].push(p ? (parseFloat(p.r[m]) || null) : null);
+      }
+    }
+    return { key: k, data };
+  });
+
   return {
     labels,
     axisLabels,
     data: todayData,
     prevData: prevDays.length ? prevDays[prevDays.length - 1].data : { "综合得分": [], "播放热度": [], "畅销度": [], "推荐度": [] },
     prevDays,
+    allPrevDays,
     todayKey,
     yestKey: prevDays.length ? prevDays[prevDays.length - 1].key : null,
     last: pickLast(groups),
@@ -1342,10 +1356,10 @@ function renderDeltaChart() {
   const yestColor = DELTA_YEST_COLORS[deltaDim];
   const input = document.getElementById("deltaCompareDate");
 
-  // 可选日期集合：近 7 天历史日，且不早于 2026-11-16
-  const availKeys = series.prevDays
-    .map(d => d.key)
-    .filter(k => k >= EARLIEST_DATE_KEY);
+  // 可选日期集合：全部历史日（不早于 2026-11-16），今日不可选
+  const availKeys = series.allPrevDays
+    .filter(d => d.key >= EARLIEST_DATE_KEY)
+    .map(d => d.key);
 
   // 初始化/纠正选中日期：默认前一日；若前一日早于 11/16 或缺失，取最近可用日
   if (!deltaCompareKey || !availKeys.includes(deltaCompareKey)) {
@@ -1362,7 +1376,7 @@ function renderDeltaChart() {
   }
 
   const todayDelta = hourDiffArr(series.data[deltaDim]);
-  const cmpDay = series.prevDays.find(d => d.key === deltaCompareKey) || null;
+  const cmpDay = series.allPrevDays.find(d => d.key === deltaCompareKey) || null;
   const cmpDelta = cmpDay ? hourDiffArr(cmpDay.data[deltaDim]) : null;
 
   if (legendEl) {
