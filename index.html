@@ -114,6 +114,22 @@ h1 { text-align: center; color: #ea3690; font-size: 18px; margin: 10px 0; }
 }
 .table-card .title-row .mode-ddl-btn.active .mode-ddl-arrow,
 .table-card .title-row .mode-ddl.open .mode-ddl-arrow { border-top-color: #fff; }
+/* 图表卡片内的 mode-ddl：与表格标题行下拉一致（通用版本，上面那条为表格卡片专属作用域） */
+.mode-ddl { position: relative; }
+.mode-ddl-btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+    border: 1px solid rgba(234,54,144,0.35); background-color: #fff; color: #ea3690;
+    font-size: 11px; line-height: 16px; font-weight: bold; font-family: inherit;
+    padding: 2px 10px; border-radius: 999px;
+    cursor: pointer; outline: none; white-space: nowrap;
+}
+.mode-ddl-btn:hover { background-color: #fde7f1; }
+.mode-ddl-btn.active,
+.mode-ddl.open .mode-ddl-btn {
+    background-color: #ea3690; color: #fff; border-color: #ea3690;
+}
+.mode-ddl-btn.active .mode-ddl-arrow,
+.mode-ddl.open .mode-ddl-arrow { border-top-color: #fff; }
 .mode-ddl-arrow {
     display: inline-block; width: 0; height: 0;
     border-left: 4px solid transparent; border-right: 4px solid transparent;
@@ -404,6 +420,19 @@ h1 { text-align: center; color: #ea3690; font-size: 18px; margin: 10px 0; }
           <button class="range-btn active" data-range="daily">日榜</button>
           <button class="range-btn" data-range="weekly">周榜</button>
         </div>
+        <div class="range-tabs" id="lineDateRow" style="justify-content:center;">
+          <label style="font-size:11px;color:#999;display:flex;align-items:center;gap:6px;">
+            对比日期
+            <input type="date" id="lineCompareDate" min="2026-11-16" class="delta-date">
+          </label>
+        </div>
+        <div class="range-tabs" id="lineWeekRow" style="justify-content:center;align-items:center;display:none;">
+          <span style="font-size:11px;color:#999;">对比周</span>
+          <div class="mode-ddl" id="lineWeekDdl" data-value="-1">
+            <button type="button" class="mode-ddl-btn"><span class="mode-ddl-text">上周</span><span class="mode-ddl-arrow"></span></button>
+            <div class="mode-ddl-list"></div>
+          </div>
+        </div>
         <div class="chart-legend-text" id="lineLegend"></div>
         <div class="chart-wrapper-flex" id="chartLine"></div>
       </div>
@@ -475,6 +504,8 @@ const EARLIEST_DATE_KEY = "2026-11-16";
 
 let dailyRows = [], weeklyRows = [], weiboRows = [], hourlyRows = [];
 let lineTab = "daily";
+let lineCompareKey = null;        // 分数趋势·日榜对比日期（默认昨日）
+let lineCompareWeekOffset = -1;   // 分数趋势·周榜对比周偏移（默认上周）
 let chartLine = null, chartDelta = null, chartDeltaWeek = null;
 let deltaDim = "综合得分", deltaDimWeek = "综合得分";
 let tableMode = "official";
@@ -1054,7 +1085,7 @@ function weekRangeLabel(monday) {
 }
 
 function weeklySeries() {
-  // 周榜总分取「综合得分原值」列
+  // 周榜总分取「综合得分原值」列；对比周由下拉选择，默认上周
   const now = new Date();
   const monday = new Date(now);
   const day = monday.getDay();
@@ -1062,17 +1093,24 @@ function weeklySeries() {
   monday.setDate(monday.getDate() + diff);
   monday.setHours(0, 0, 0, 0);
   const cur = buildWeeklyCurve(monday);
-  const lastMonday = new Date(monday);
-  lastMonday.setDate(lastMonday.getDate() - 7);
-  const prev = buildWeeklyCurve(lastMonday);
+  // 对比周：不早于 2026-11-16 所在周
+  const cmpMonday = new Date(monday);
+  cmpMonday.setDate(cmpMonday.getDate() + lineCompareWeekOffset * 7);
+  cmpMonday.setHours(0, 0, 0, 0);
+  const e = new Date(2026, 10, 16);
+  const eDay = e.getDay();
+  e.setDate(e.getDate() + (eDay === 0 ? -6 : 1 - eDay));
+  e.setHours(0, 0, 0, 0);
+  if (cmpMonday < e) cmpMonday.setTime(e.getTime());
+  const prev = buildWeeklyCurve(cmpMonday);
   return {
     labels: cur.labels,
     axisLabels: cur.axisLabels,
     data: cur.data,
     prevWeek: prev.data,
-    lastWeekKey: dateKey(lastMonday),
+    lastWeekKey: dateKey(cmpMonday),
     curWeekLabel: weekRangeLabel(monday),
-    lastWeekLabel: weekRangeLabel(lastMonday),
+    lastWeekLabel: weekRangeLabel(cmpMonday),
     last: cur.list.length ? cur.list[cur.list.length - 1] : null
   };
 }
@@ -1115,15 +1153,57 @@ function renderLineChart() {
   const series = lineTab === "daily" ? dailySeries() : weeklySeries();
   const legendEl = document.getElementById("lineLegend");
 
+  // 切换行显示：日榜=对比日期；周榜=对比周下拉
+  const dateRow = document.getElementById("lineDateRow");
+  const weekRow = document.getElementById("lineWeekRow");
+  const inputEl = document.getElementById("lineCompareDate");
+
+  let cmpDataArrs = null;   // 对比曲线的数据
+  let cmpDataLabel = "";    // 对比曲线的图例/提示标签
+
+  if (lineTab === "daily") {
+    if (dateRow) dateRow.style.display = "flex";
+    if (weekRow) weekRow.style.display = "none";
+    // 对比日期：默认昨日，可选全部历史日（不含今日，不早于 2026-11-16）
+    const availKeys = series.allPrevDays
+      .filter(d => d.key >= EARLIEST_DATE_KEY)
+      .map(d => d.key);
+    if (!lineCompareKey || !availKeys.includes(lineCompareKey)) {
+      lineCompareKey = (series.yestKey && availKeys.includes(series.yestKey))
+        ? series.yestKey
+        : (availKeys[availKeys.length - 1] || null);
+    }
+    const cmpDay = series.allPrevDays.find(d => d.key === lineCompareKey) || null;
+    cmpDataArrs = cmpDay ? cmpDay.data : null;
+    cmpDataLabel = cmpDay ? shortDate(cmpDay.key) : "";
+    if (inputEl) {
+      inputEl.min = EARLIEST_DATE_KEY;
+      inputEl.max = availKeys.length ? availKeys[availKeys.length - 1] : "";
+      if (lineCompareKey) inputEl.value = lineCompareKey;
+    }
+  } else {
+    if (dateRow) dateRow.style.display = "none";
+    if (weekRow) weekRow.style.display = "flex";
+    cmpDataArrs = series.prevWeek;
+    cmpDataLabel = series.lastWeekLabel || "";
+  }
+
+  // 层级：当前总分(5) > 当前其他(4) > 对比总分(3) > 对比其他(2)
+  const zOf = isCmp => (f => (f.key === "综合得分" ? (isCmp ? 3 : 5) : (isCmp ? 2 : 4)));
+  const zCur = zOf(false);
+  const zCmp = zOf(true);
+
   if (lineTab === "daily") {
     // 今日：只显示彩色圆点 + 名称
     const todayItems = LINE_FIELDS.map(f =>
       `<span class="item"><span class="dot" style="background:${f.color}"></span>${f.label}</span>`
     ).join("");
-    // 昨日：虚线更密更细，按指定颜色
+    // 对比日：虚线更密更细，按指定颜色
     const yestColors = ["#ff9dce", "#d6befe", "#ffcaa5", "#91eeb8"];
-    const yestItem = `<span class="item"><span class="dot" style="background:${yestColors[0]}"></span>${shortDate(series.yestKey)}</span>`;
-    legendEl.innerHTML = todayItems + "　" + yestItem;
+    const yestItem = cmpDataLabel
+      ? `<span class="item"><span class="dot" style="background:${yestColors[0]}"></span>${cmpDataLabel}</span>`
+      : "";
+    legendEl.innerHTML = todayItems + (yestItem ? "　" + yestItem : "");
   } else {
     // 上周：颜色参考日榜「昨日」的浅色系列
     const yestColors = ["#ff9dce", "#d6befe", "#ffcaa5", "#91eeb8"];
@@ -1150,24 +1230,24 @@ function renderLineChart() {
         symbol: "circle",
         symbolSize: 3,
         connectNulls: false,
-        z: 3,
+        z: zCur(f),
         itemStyle: { color: f.color },
         lineStyle: { width: 2, color: f.color },
         emphasis: { focus: "series" }
       });
     });
-    // 昨日：只画最近一天，虚线密且细，颜色按指标指定
+    // 对比日：虚线密且细，颜色按指标指定
     const yestColors = ["#ff9dce", "#d6befe", "#ffcaa5", "#91eeb8"];
     LINE_FIELDS.forEach((f, fi) => {
       seriesOpt.push({
-        name: f.label + "（昨日）",
+        name: f.label + "（对比日）",
         type: "line",
-        data: series.prevData[f.key],
+        data: cmpDataArrs ? cmpDataArrs[f.key] : [],
         smooth: false,
         symbol: "circle",
         symbolSize: 2,
         connectNulls: false,
-        z: 2,
+        z: zCmp(f),
         itemStyle: { color: yestColors[fi] },
         lineStyle: { width: 1, color: yestColors[fi] },
         emphasis: { focus: "series" }
@@ -1182,12 +1262,12 @@ function renderLineChart() {
       symbol: "circle",
       symbolSize: 3,
       connectNulls: false,
-      z: 3,
+      z: zCur(f),
       itemStyle: { color: f.color },
       lineStyle: { width: 2, color: f.color },
       emphasis: { focus: "series" }
     }));
-    // 上周：虚线细线，颜色参考日榜「昨日」
+    // 对比周：虚线细线，颜色参考日榜「昨日」
     const lwColors = ["#ff9dce", "#d6befe", "#ffcaa5", "#91eeb8"];
     LINE_FIELDS.forEach((f, fi) => {
       seriesOpt.push({
@@ -1198,7 +1278,7 @@ function renderLineChart() {
         symbol: "circle",
         symbolSize: 2,
         connectNulls: false,
-        z: 2,
+        z: zCmp(f),
         itemStyle: { color: lwColors[fi] },
         lineStyle: { width: 1, color: lwColors[fi] },
         emphasis: { focus: "series" }
@@ -1214,8 +1294,7 @@ function renderLineChart() {
     }
   });
   Object.values(series.data).forEach(scan);
-  if (series.prevData) Object.values(series.prevData).forEach(scan);
-  if (series.prevWeek) Object.values(series.prevWeek).forEach(scan);
+  if (cmpDataArrs) Object.values(cmpDataArrs).forEach(scan);
 
   let yMin, yMax;
   if (!isFinite(min) || !isFinite(max)) {
@@ -1729,6 +1808,53 @@ document.querySelectorAll('.range-tabs[data-chart="lineRange"] .range-btn').forE
     lineTab = this.dataset.range;
     renderLineChart();
   });
+});
+// 分数趋势·日榜对比日期
+(function () {
+  const input = document.getElementById("lineCompareDate");
+  if (!input) return;
+  input.addEventListener("change", function () {
+    if (!this.value) return;
+    lineCompareKey = this.value;
+    renderLineChart();
+  });
+})();
+// 分数趋势·周榜对比周下拉：本周常显，默认对比上周，最早到 2026-11-16 所在周
+(function () {
+  const ddl = document.getElementById("lineWeekDdl");
+  if (!ddl) return;
+  const list = ddl.querySelector(".mode-ddl-list");
+  const d = new Date().getDay();
+  const monday = new Date();
+  monday.setDate(monday.getDate() + (d === 0 ? -6 : 1 - d));
+  monday.setHours(0, 0, 0, 0);
+  const e = new Date(2026, 10, 16);
+  const eDay = e.getDay();
+  e.setDate(e.getDate() + (eDay === 0 ? -6 : 1 - eDay));
+  e.setHours(0, 0, 0, 0);
+  const opts = [];
+  for (let o = -1; ; o--) {
+    const d0 = new Date(monday);
+    d0.setDate(d0.getDate() + o * 7);
+    if (d0 < e) break;
+    const d1 = new Date(d0);
+    d1.setDate(d1.getDate() + 6);
+    opts.push({ value: String(o), label: weekRangeLabel(d0) });
+  }
+  list.innerHTML = opts.map((opt, i) =>
+    `<div class="mode-ddl-opt${i === 0 ? " selected" : ""}" data-value="${opt.value}">${opt.label}</div>`
+  ).join("");
+  list.style.maxHeight = "260px";
+  list.style.overflowY = "auto";
+  if (opts.length) {
+    ddl.dataset.value = opts[0].value;
+    ddl.querySelector(".mode-ddl-text").textContent = opts[0].label;
+  }
+})();
+setupDdl("lineWeekDdl", val => {
+  const v = parseInt(val, 10);
+  if (!isNaN(v)) lineCompareWeekOffset = v;
+  renderLineChart();
 });
 let dimsTab = "综合得分";
 let dimsWeekOffset = 0;
