@@ -1352,7 +1352,7 @@ function renderLineChart() {
         const cw = chartLine.getWidth();
         const n = LINE_FIELDS.length;
         const dateW = lineTab === "daily" ? (cw < 420 ? 32 : cw < 640 ? 44 : 52) : (cw < 420 ? 50 : cw < 640 ? 62 : 78);
-        const padX = 10, mrGap = 4;
+        const padX = 10, mrGap = 14;
         const blockW = Math.max(220, Math.floor(cw - 2 * padX));
         const inner = blockW - 2 * padX - dateW - mrGap;
         const fontSize = cw < 480 ? 9 : 12;
@@ -1361,17 +1361,17 @@ function renderLineChart() {
 
         // 列宽：总分保留原值小数（不裁剪），列宽优先；其余三维小数最多两位，按内容宽度分配
         const chW = fontSize * 0.58;
-        const gapW = inner > 420 ? 8 : 4;
+        const gapW = 4;
         const needOf = (arr) => {
           let m = Math.ceil(5 * chW); // "- / -"
           (arr || []).forEach((v, i) => {
             if (v === null || v === undefined) return;
             const fd = fmtDelta(deltaFor(arr, i));
-            m = Math.max(m, Math.ceil((String(v).length + fd.text.length + 4) * chW));
+            m = Math.max(m, Math.ceil((String(v).length + fd.text.length + 2) * chW));
           });
           return m;
         };
-        let othersW = LINE_FIELDS.slice(1).map(f => needOf(selArrs ? selArrs[f.key] : []));
+        let othersW = LINE_FIELDS.slice(1).map(f => Math.min(needOf(selArrs ? selArrs[f.key] : []), fontSize < 12 ? 72 : 92));
         let othersSum = othersW.reduce((a, b) => a + b, 0);
         const gapTotal = (n - 1) * gapW;
         let scoreW = Math.floor(inner - othersSum - gapTotal);
@@ -1392,7 +1392,7 @@ function renderLineChart() {
           + `<span style="display:inline-block;width:${dotSize}px;height:${dotSize}px;border-radius:50%;background:${f.color};margin-right:2px;"></span>`
           + `<span>${f.label}</span></span>`;
         html += `<div style="${rowStyle}line-height:16px;font-size:${headSize}px;">`
-          + `<span style="width:${dateW}px;color:#bbb;margin-right:4px;">日期</span>`
+          + `<span style="width:${dateW}px;color:#bbb;margin-right:14px;">日期</span>`
           + LINE_FIELDS.map((f, ci) => colSpan(f, ci)).join("")
           + `</div>`;
 
@@ -1414,8 +1414,8 @@ function renderLineChart() {
               + `${vStr} / `
               + `<span style="color:${dColor};">${fd.text}</span></span>`;
           }).join("");
-          html += `<div style="${rowStyle}line-height:17px;">`
-            + `<span style="width:${dateW}px;margin-right:4px;color:${isToday ? "#ea3690" : "#888"};font-weight:${isToday ? "bold" : "normal"};font-size:${headSize}px;">`
+            html += `<div style="${rowStyle}line-height:17px;">`
+              + `<span style="width:${dateW}px;margin-right:14px;color:${isToday ? "#ea3690" : "#888"};font-weight:${isToday ? "bold" : "normal"};font-size:${headSize}px;">`
             + `${col.label}</span>`
             + cells
             + `</div>`;
