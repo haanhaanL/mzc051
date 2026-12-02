@@ -418,7 +418,7 @@ h1 { text-align: center; color: #ea3690; font-size: 18px; margin: 10px 0; }
         </div>
         <div class="range-tabs" data-chart="lineRange">
           <button class="range-btn active" data-range="daily">日榜</button>
-          <button class="range-btn" data-range="perday">每日</button>
+          <button class="range-btn" data-range="perday">周榜每日</button>
           <button class="range-btn" data-range="weekly">周榜</button>
         </div>
         <div class="range-tabs" id="lineDateRow" style="justify-content:center;">
@@ -1348,6 +1348,17 @@ function renderLineChart() {
           };
         };
 
+        // 数值按列宽自适应显示：放不下时逐位收减小数，避免总分被截断
+        const fitNum = (v, maxLen) => {
+          if (v === null || v === undefined) return "-";
+          let s = String(v);
+          if (typeof v === "number" && !Number.isInteger(v)) {
+            let dp = (s.split(".")[1] || "").length;
+            while (dp > 2 && s.length > maxLen) { dp--; s = v.toFixed(dp); }
+          }
+          return s;
+        };
+
         // 依据图表实际宽度自适应：悬浮块与图表同宽，左右留白一致
         const cw = chartLine.getWidth();
         const n = LINE_FIELDS.length;
@@ -1357,8 +1368,8 @@ function renderLineChart() {
         const inner = blockW - 2 * padX - dateW - mrGap;
         let metW = Math.floor((inner - (n - 1) * 4) / n);
         let gapW = 4;
-        if (metW > 92) {
-          metW = 92;
+        if (metW > 116) {
+          metW = 116;
           gapW = Math.min(40, Math.floor((inner - n * metW) / (n - 1)));
         }
         metW = Math.max(44, metW);
@@ -1393,8 +1404,10 @@ function renderLineChart() {
               ? (isToday ? "#ea3690" : "#fa8c16")
               : "#999";
             const gapHtml = ci > 0 ? `margin-left:${gapW}px;` : "";
+            const maxLen = Math.max(4, Math.floor(metW / (fontSize * 0.62)) - fd.text.length - 4);
+            const vStr = has ? fitNum(v, maxLen) : "-";
             return `<span style="width:${metW}px;text-align:right;white-space:nowrap;font-size:${fontSize}px;overflow:hidden;${gapHtml}">`
-              + `${has ? v : "-"} / `
+              + `${vStr} / `
               + `<span style="color:${dColor};">${fd.text}</span></span>`;
           }).join("");
           html += `<div style="${rowStyle}line-height:17px;">`
