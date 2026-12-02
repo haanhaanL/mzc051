@@ -1352,38 +1352,17 @@ function renderLineChart() {
         const cw = chartLine.getWidth();
         const n = LINE_FIELDS.length;
         const dateW = lineTab === "daily" ? (cw < 420 ? 32 : cw < 640 ? 44 : 52) : (cw < 420 ? 50 : cw < 640 ? 62 : 78);
-        const padX = 10, mrGap = 14;
+        const padX = 10, mrGap = 8;
         const blockW = Math.max(220, Math.floor(cw - 2 * padX));
         const inner = blockW - 2 * padX - dateW - mrGap;
         const fontSize = cw < 480 ? 9 : 12;
         const headSize = cw < 480 ? 8 : 11;
         const dotSize = cw < 480 ? 4 : 7;
 
-        // 列宽：总分保留原值小数（不裁剪），列宽优先；其余三维小数最多两位，按内容宽度分配
-        const chW = fontSize * 0.58;
+        // 列宽：日期与数据间距 8px，剩余宽度由四个分数列平分，总分保留原值小数
         const gapW = 4;
-        const needOf = (arr) => {
-          let m = Math.ceil(5 * chW); // "- / -"
-          (arr || []).forEach((v, i) => {
-            if (v === null || v === undefined) return;
-            const fd = fmtDelta(deltaFor(arr, i));
-            m = Math.max(m, Math.ceil((String(v).length + fd.text.length + 2) * chW));
-          });
-          return m;
-        };
-        let othersW = LINE_FIELDS.slice(1).map(f => Math.min(needOf(selArrs ? selArrs[f.key] : []), fontSize < 12 ? 72 : 92));
-        let othersSum = othersW.reduce((a, b) => a + b, 0);
         const gapTotal = (n - 1) * gapW;
-        let scoreW = Math.floor(inner - othersSum - gapTotal);
-        if (scoreW < 56) {
-          // 极窄时按比例压缩三个维度列，保证总分列优先
-          const avail = Math.max(1, inner - 56 - gapTotal);
-          const scale = avail / othersSum;
-          othersW = othersW.map(w => Math.max(40, Math.floor(w * scale)));
-          othersSum = othersW.reduce((a, b) => a + b, 0);
-          scoreW = Math.max(56, Math.floor(inner - othersSum - gapTotal));
-        }
-        const colW = [scoreW, ...othersW];
+        const colW = Array(n).fill(Math.max(56, Math.floor((inner - gapTotal) / n)));
         const rowStyle = `display:flex;align-items:center;box-sizing:border-box;width:${blockW}px;padding:0 ${padX}px;`;
 
         // 表头：指标名称（带彩色圆点），列宽按内容分配（总分列优先、更宽）
@@ -1392,7 +1371,7 @@ function renderLineChart() {
           + `<span style="display:inline-block;width:${dotSize}px;height:${dotSize}px;border-radius:50%;background:${f.color};margin-right:2px;"></span>`
           + `<span>${f.label}</span></span>`;
         html += `<div style="${rowStyle}line-height:16px;font-size:${headSize}px;">`
-          + `<span style="width:${dateW}px;color:#bbb;margin-right:14px;">日期</span>`
+          + `<span style="width:${dateW}px;color:#bbb;margin-right:8px;">日期</span>`
           + LINE_FIELDS.map((f, ci) => colSpan(f, ci)).join("")
           + `</div>`;
 
@@ -1415,7 +1394,7 @@ function renderLineChart() {
               + `<span style="color:${dColor};">${fd.text}</span></span>`;
           }).join("");
             html += `<div style="${rowStyle}line-height:17px;">`
-              + `<span style="width:${dateW}px;margin-right:14px;color:${isToday ? "#ea3690" : "#888"};font-weight:${isToday ? "bold" : "normal"};font-size:${headSize}px;">`
+              + `<span style="width:${dateW}px;margin-right:8px;color:${isToday ? "#ea3690" : "#888"};font-weight:${isToday ? "bold" : "normal"};font-size:${headSize}px;">`
             + `${col.label}</span>`
             + cells
             + `</div>`;
