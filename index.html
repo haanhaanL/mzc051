@@ -418,6 +418,7 @@ h1 { text-align: center; color: #ea3690; font-size: 18px; margin: 10px 0; }
         </div>
         <div class="range-tabs" data-chart="lineRange">
           <button class="range-btn active" data-range="daily">日榜</button>
+          <button class="range-btn" data-range="perday">每日</button>
           <button class="range-btn" data-range="weekly">周榜</button>
         </div>
         <div class="range-tabs" id="lineDateRow" style="justify-content:center;">
@@ -428,6 +429,9 @@ h1 { text-align: center; color: #ea3690; font-size: 18px; margin: 10px 0; }
             <button type="button" class="mode-ddl-btn"><span class="mode-ddl-text">本周</span><span class="mode-ddl-arrow"></span></button>
             <div class="mode-ddl-list"></div>
           </div>
+        </div>
+        <div class="range-tabs" id="linePerdayDateRow" style="justify-content:center;display:none;">
+          <input type="date" id="linePerdayDate" class="delta-date">
         </div>
         <div class="chart-legend-text" id="lineLegend"></div>
         <div class="chart-wrapper-flex" id="chartLine"></div>
@@ -496,6 +500,7 @@ let dailyRows = [], weeklyRows = [], weiboRows = [], hourlyRows = [];
 let lineTab = "daily";
 let lineSelDay = null;           // 分数趋势·日榜查看日期（默认今日）
 let lineSelWeekOffset = 0;       // 分数趋势·周榜查看周偏移（默认本周）
+let lineSelPerdayKey = null;     // 分数趋势·周榜每日查看日期（默认最新有数据的日期）
 let chartLine = null, chartDelta = null, chartDeltaWeek = null;
 let deltaDim = "综合得分", deltaDimWeek = "综合得分";
 let tableMode = "official";
@@ -1067,6 +1072,79 @@ function buildWeeklyCurve(monday) {
   return { labels, axisLabels, data, list };
 }
 
+// —— 分数趋势·周榜每日：横坐标为选中日 00:26 → 次日 00:16，按小时间隔；数据取 weekly.csv ——
+function perdayWeeklySeries() {
+  const p = n => String(n).padStart(2, "0");
+  const byKey = new Map();
+  for (const r of weeklyRows) {
+    const dt = parseTime(r["时间"]);
+    if (!dt) continue;
+    const k = dateKey(dt);
+    if (!byKey.has(k)) byKey.set(k, []);
+    byKey.get(k).push({ dt, r });
+  }
+  const allKeys = [...byKey.keys()].sort();
+  // 可查看日：当日有 00:26 之后的数据点（次日 ≤00:16 的收尾行不属于当日曲线）
+  const buildableKeys = allKeys.filter(k =>
+    (byKey.get(k) || []).some(x => x.dt.getHours() * 60 + x.dt.getMinutes() > 16));
+
+  const slots = [];
+  for (let h = 0; h <= 23; h++) slots.push({ lab: `${p(h)}:26`, type: "hour" });
+  slots.push({ lab: "次日00:16", type: "close" });
+  const labels = [], axisLabels = [];
+  slots.forEach(s => { labels.push(s.lab); axisLabels.push(s.lab); });
+
+  function build(k) {
+    const data = { "综合得分": [], "播放热度": [], "畅销度": [], "推荐度": [] };
+    const hourMap = new Map();
+    for (const { dt, r } of (byKey.get(k) || [])) {
+      const h = dt.getHours();
+      const cur = hourMap.get(h);
+      // 优先取 :26 那条，否则取该小时内距 26 分钟最近的一条
+      const closer = !cur
+        || (dt.getMinutes() === 26 && cur.min !== 26)
+        || (dt.getMinutes() !== 26 && cur.min !== 26 && Math.abs(dt.getMinutes() - 26) < Math.abs(cur.min - 26));
+      if (closer) hourMap.set(h, { r, min: dt.getMinutes() });
+    }
+    // 收尾点：次日 ≤00:16 的最后一条
+    const [y, mo, d] = k.split("-").map(Number);
+    const nextKey = dateKey(new Date(y, mo - 1, d + 1));
+    let closePt = null;
+    for (const { dt, r } of (byKey.get(nextKey) || [])) {
+      if (dt.getHours() * 60 + dt.getMinutes() > 16) continue;
+      if (!closePt || dt > closePt.dt) closePt = { dt, r };
+    }
+    for (const s of slots) {
+      let r = null;
+      if (s.type === "hour") r = hourMap.has(parseInt(s.lab, 10)) ? hourMap.get(parseInt(s.lab, 10)).r : null;
+      else r = closePt ? closePt.r : null;
+      for (const m of METRICS) {
+        if (!r) { data[m].push(null); continue; }
+        const v = m === "综合得分" ? weekScoreVal(r) : parseFloat(r[m]);
+        data[m].push(isNaN(v) ? null : v);
+      }
+    }
+    return data;
+  }
+
+  return {
+    labels, axisLabels, allKeys,
+    todayKey: buildableKeys.length ? buildableKeys[buildableKeys.length - 1] : (allKeys.length ? allKeys[0] : null),
+    dataOf: build
+  };
+}
+
+// 分数趋势图共用纵轴：顶部固定 100，五个等距间距；最低随当期最低数据自适应，间隔为整数
+function lineYAxis(arrs) {
+  let minV = 100;
+  arrs.forEach(arr => arr.forEach(v => {
+    if (v !== null && v !== undefined && !isNaN(v) && v < minV) minV = v;
+  }));
+  if (minV >= 100) return { min: 0, max: 100, interval: 20 };
+  const interval = Math.max(1, Math.ceil((100 - minV) / 5));
+  return { min: 100 - interval * 5, max: 100, interval: interval };
+}
+
 function weekRangeLabel(monday) {
   const d0 = new Date(monday);
   const d1 = new Date(monday);
@@ -1136,13 +1214,16 @@ function mixColor(hex, ratio) {
 }
 
 function renderLineChart() {
-  const series = lineTab === "daily" ? dailySeries() : weeklySeries();
+  const series = lineTab === "daily" ? dailySeries()
+    : (lineTab === "weekly" ? weeklySeries() : perdayWeeklySeries());
   const legendEl = document.getElementById("lineLegend");
 
-  // 切换行显示：日榜=查看日期；周榜=查看周下拉
+  // 切换行显示：日榜=查看日期；周榜=查看周下拉；周榜每日=查看日期
   const dateRow = document.getElementById("lineDateRow");
   const weekRow = document.getElementById("lineWeekRow");
+  const perdayRow = document.getElementById("linePerdayDateRow");
   const inputEl = document.getElementById("lineCompareDate");
+  const perdayInput = document.getElementById("linePerdayDate");
 
   let selArrs = null;   // 当前查看的数据
   let selLabel = "";    // 当前查看的标签（今日/本周或日期/周区间）
@@ -1150,6 +1231,7 @@ function renderLineChart() {
   if (lineTab === "daily") {
     if (dateRow) dateRow.style.display = "flex";
     if (weekRow) weekRow.style.display = "none";
+    if (perdayRow) perdayRow.style.display = "none";
     // 查看日期：默认今日，可选全部历史日（不早于 2026-11-16）
     const availKeys = [
       ...series.allPrevDays.filter(d => d.key >= EARLIEST_DATE_KEY).map(d => d.key),
@@ -1171,9 +1253,25 @@ function renderLineChart() {
       inputEl.max = series.todayKey || "";
       if (lineSelDay) inputEl.value = lineSelDay;
     }
+  } else if (lineTab === "perday") {
+    if (dateRow) dateRow.style.display = "none";
+    if (weekRow) weekRow.style.display = "none";
+    if (perdayRow) perdayRow.style.display = "flex";
+    // 查看日期：默认最新有周榜数据的日期
+    if (!lineSelPerdayKey || !series.allKeys.includes(lineSelPerdayKey)) {
+      lineSelPerdayKey = series.todayKey;
+    }
+    selArrs = lineSelPerdayKey ? series.dataOf(lineSelPerdayKey) : null;
+    selLabel = lineSelPerdayKey ? shortDate(lineSelPerdayKey) : "";
+    if (perdayInput) {
+      perdayInput.min = series.allKeys.length ? series.allKeys[0] : "";
+      perdayInput.max = series.todayKey || "";
+      if (lineSelPerdayKey) perdayInput.value = lineSelPerdayKey;
+    }
   } else {
     if (dateRow) dateRow.style.display = "none";
     if (weekRow) weekRow.style.display = "flex";
+    if (perdayRow) perdayRow.style.display = "none";
     selArrs = series.data;
     selLabel = series.curWeekLabel || "本周";
   }
@@ -1194,7 +1292,8 @@ function renderLineChart() {
   }
 
   const titleEl = document.getElementById("lineTitle");
-  titleEl.textContent = lineTab === "daily" ? "分数趋势 · 日榜" : "分数趋势 · 周榜";
+  titleEl.textContent = lineTab === "daily" ? "分数趋势 · 日榜"
+    : (lineTab === "perday" ? "分数趋势 · 周榜每日" : "分数趋势 · 周榜");
 
   if (!chartLine) chartLine = echarts.init(document.getElementById("chartLine"));
 
@@ -1213,8 +1312,8 @@ function renderLineChart() {
     emphasis: { focus: "series" }
   }));
 
-  // 纵轴固定 0~100（日榜/周榜同）
-  let yMin = 0, yMax = 100;
+  // 纵轴：顶部固定 100；五个等距间距；最低按当期最低数据自适应，间隔为整数
+  const yCfg = lineYAxis(LINE_FIELDS.map(f => (selArrs && selArrs[f.key]) || []));
 
   chartLine.setOption({
     tooltip: {
@@ -1314,18 +1413,21 @@ function renderLineChart() {
       boundaryGap: false,
       data: series.axisLabels,
       axisLabel: {
-        interval: lineTab === "daily" ? 3 : 0,
+        interval: lineTab === "daily" ? 3 : (lineTab === "perday" ? 2 : 0),
         fontSize: 10,
         color: "#888",
         rotate: 45,
-        formatter: function (value) { return value || ""; }
+        formatter: function (value) {
+          return (lineTab === "perday" && value === "次日00:16") ? "次日" : (value || "");
+        }
       },
       axisLine: { lineStyle: { color: "#f0d6e4" } }
     },
     yAxis: {
       type: "value",
-      min: yMin,
-      max: yMax,
+      min: yCfg.min,
+      max: yCfg.max,
+      interval: yCfg.interval,
       minInterval: 1,
       axisLabel: { fontSize: 10, color: "#888" },
       axisLine: { lineStyle: { color: "#f0d6e4" } },
@@ -1684,6 +1786,16 @@ document.querySelectorAll('.range-tabs[data-chart="lineRange"] .range-btn').forE
     renderLineChart();
   });
 })();
+// 分数趋势·周榜每日查看日期
+(function () {
+  const input = document.getElementById("linePerdayDate");
+  if (!input) return;
+  input.addEventListener("change", function () {
+    if (!this.value) return;
+    lineSelPerdayKey = this.value;
+    renderLineChart();
+  });
+})();
 // 分数趋势·周榜查看周下拉：本周常显，最早回看至 2026-11-16 所在周
 (function () {
   const ddl = document.getElementById("lineWeekDdl");
@@ -1974,7 +2086,7 @@ function exportName(card) {
   if (t) base = t.textContent.split("·")[0].trim();
   const act = card.querySelector(".range-btn.active, .mode-btn.active");
   if (act) {
-    if (act.dataset.range) base += "-" + (act.dataset.range === "daily" ? "日榜" : "周榜");
+    if (act.dataset.range) base += "-" + ({ daily: "日榜", perday: "周榜每日", weekly: "周榜" }[act.dataset.range] || act.textContent.trim());
     else if (act.textContent) base += "-" + act.textContent;
   } else {
     card.querySelectorAll(".mode-ddl").forEach(ddl => {
