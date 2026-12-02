@@ -1348,17 +1348,6 @@ function renderLineChart() {
           };
         };
 
-        // 数值按列宽自适应显示：放不下时逐位收减小数，避免总分被截断
-        const fitNum = (v, maxLen) => {
-          if (v === null || v === undefined) return "-";
-          let s = String(v);
-          if (typeof v === "number" && !Number.isInteger(v)) {
-            let dp = (s.split(".")[1] || "").length;
-            while (dp > 2 && s.length > maxLen) { dp--; s = v.toFixed(dp); }
-          }
-          return s;
-        };
-
         // 依据图表实际宽度自适应：悬浮块与图表同宽，左右留白一致
         const cw = chartLine.getWidth();
         const n = LINE_FIELDS.length;
@@ -1366,29 +1355,45 @@ function renderLineChart() {
         const padX = 10, mrGap = 4;
         const blockW = Math.max(220, Math.floor(cw - 2 * padX));
         const inner = blockW - 2 * padX - dateW - mrGap;
-        let metW = Math.floor((inner - (n - 1) * 4) / n);
-        let gapW = 4;
-        if (metW > 116) {
-          metW = 116;
-          gapW = Math.min(40, Math.floor((inner - n * metW) / (n - 1)));
-        }
-        metW = Math.max(44, metW);
         const fontSize = cw < 480 ? 9 : 12;
         const headSize = cw < 480 ? 8 : 11;
         const dotSize = cw < 480 ? 4 : 7;
+
+        // 列宽：总分保留原值小数（不裁剪），列宽优先；其余三维小数最多两位，按内容宽度分配
+        const chW = fontSize * 0.58;
+        const gapW = inner > 420 ? 8 : 4;
+        const needOf = (arr) => {
+          let m = Math.ceil(5 * chW); // "- / -"
+          (arr || []).forEach((v, i) => {
+            if (v === null || v === undefined) return;
+            const fd = fmtDelta(deltaFor(arr, i));
+            m = Math.max(m, Math.ceil((String(v).length + fd.text.length + 4) * chW));
+          });
+          return m;
+        };
+        let othersW = LINE_FIELDS.slice(1).map(f => needOf(selArrs ? selArrs[f.key] : []));
+        let othersSum = othersW.reduce((a, b) => a + b, 0);
+        const gapTotal = (n - 1) * gapW;
+        let scoreW = Math.floor(inner - othersSum - gapTotal);
+        if (scoreW < 56) {
+          // 极窄时按比例压缩三个维度列，保证总分列优先
+          const avail = Math.max(1, inner - 56 - gapTotal);
+          const scale = avail / othersSum;
+          othersW = othersW.map(w => Math.max(40, Math.floor(w * scale)));
+          othersSum = othersW.reduce((a, b) => a + b, 0);
+          scoreW = Math.max(56, Math.floor(inner - othersSum - gapTotal));
+        }
+        const colW = [scoreW, ...othersW];
         const rowStyle = `display:flex;align-items:center;box-sizing:border-box;width:${blockW}px;padding:0 ${padX}px;`;
 
-        // 表头：指标名称（带彩色圆点），日期与总分间距小，维度列间距大
+        // 表头：指标名称（带彩色圆点），列宽按内容分配（总分列优先、更宽）
+        const colSpan = (f, ci) =>
+          `<span style="width:${colW[ci]}px;text-align:right;white-space:nowrap;${ci > 0 ? `margin-left:${gapW}px;` : ""}">`
+          + `<span style="display:inline-block;width:${dotSize}px;height:${dotSize}px;border-radius:50%;background:${f.color};margin-right:2px;"></span>`
+          + `<span>${f.label}</span></span>`;
         html += `<div style="${rowStyle}line-height:16px;font-size:${headSize}px;">`
           + `<span style="width:${dateW}px;color:#bbb;margin-right:4px;">日期</span>`
-          + `<span style="width:${metW}px;text-align:right;white-space:nowrap;">`
-          + `<span style="display:inline-block;width:${dotSize}px;height:${dotSize}px;border-radius:50%;background:${LINE_FIELDS[0].color};margin-right:2px;"></span>`
-          + `<span>${LINE_FIELDS[0].label}</span></span>`
-          + LINE_FIELDS.slice(1).map(f =>
-            `<span style="width:${metW}px;text-align:right;white-space:nowrap;margin-left:${gapW}px;">`
-            + `<span style="display:inline-block;width:${dotSize}px;height:${dotSize}px;border-radius:50%;background:${f.color};margin-right:2px;"></span>`
-            + `<span">${f.label}</span></span>`
-          ).join("")
+          + LINE_FIELDS.map((f, ci) => colSpan(f, ci)).join("")
           + `</div>`;
 
         // 单行：无分隔线
@@ -1404,9 +1409,8 @@ function renderLineChart() {
               ? (isToday ? "#ea3690" : "#fa8c16")
               : "#999";
             const gapHtml = ci > 0 ? `margin-left:${gapW}px;` : "";
-            const maxLen = Math.max(4, Math.floor(metW / (fontSize * 0.62)) - fd.text.length - 4);
-            const vStr = has ? fitNum(v, maxLen) : "-";
-            return `<span style="width:${metW}px;text-align:right;white-space:nowrap;font-size:${fontSize}px;overflow:hidden;${gapHtml}">`
+            const vStr = has ? v : "-";
+            return `<span style="width:${colW[ci]}px;text-align:right;white-space:nowrap;font-size:${fontSize}px;overflow:hidden;${gapHtml}">`
               + `${vStr} / `
               + `<span style="color:${dColor};">${fd.text}</span></span>`;
           }).join("");
