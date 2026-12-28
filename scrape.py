@@ -143,11 +143,11 @@ def save(path, row):
         if not score_change and last:
             score_change = calc_delta(row["综合得分"], last.get("综合得分"))
 
-    is_daily_0606 = is_daily and now.hour == 6 and now.minute == 6
+    is_daily_0605 = is_daily and now.hour == 6 and now.minute == 5
 
     dim_changes = {}
     for d in DIMS:
-        if is_daily_0606:
+        if is_daily_0605:
             dim_changes[d] = "-"
         elif is_early_daily:
             dim_changes[d] = "-"
@@ -183,9 +183,9 @@ def save(path, row):
     print("写入", path, row["榜单"], row["综合得分"], score_change)
 
 
-# ========== 自动生成 combined_06.csv ==========
-COMBINED_06 = "combined_06.csv"
-COMBINED_06_COLS = COLS_WEEKLY
+# ========== 自动生成 combined_05.csv ==========
+COMBINED_05 = "combined_05.csv"
+COMBINED_05_COLS = COLS_WEEKLY
 
 
 def _parse_time(s):
@@ -202,7 +202,7 @@ def _read_rows(path):
     with open(path, "r", encoding="utf-8-sig", newline="") as f:
         rows = list(csv.DictReader(f))
     for r in rows:
-        for c in COMBINED_06_COLS:
+        for c in COMBINED_05_COLS:
             r[c] = r.get(c) or ""
         r["_dt"] = _parse_time(r.get("时间", ""))
     return [r for r in rows if r["_dt"]]
@@ -216,30 +216,30 @@ def _delta(cur, prev):
     return f"{a - b:.2f}"
 
 
-def _is_monday_026(dt):
-    return dt.weekday() == 0 and dt.hour == 0 and dt.minute == 26
+def _is_monday_025(dt):
+    return dt.weekday() == 0 and dt.hour == 0 and dt.minute == 25
 
 
-def _is_monday_106(dt):
-    return dt.weekday() == 0 and dt.hour == 1 and dt.minute == 6
+def _is_monday_105(dt):
+    return dt.weekday() == 0 and dt.hour == 1 and dt.minute == 5
 
 
-def _is_six_six(dt):
-    return dt.hour == 6 and dt.minute == 6
+def _is_six_five(dt):
+    return dt.hour == 6 and dt.minute == 5
 
 
-def _build_daily_06(rows):
-    """日榜：只取 06 分，6:06 读官方涨幅，其余与前一条 06 分作差"""
-    rows = sorted([r for r in rows if r["_dt"].minute == 6], key=lambda r: r["_dt"])
+def _build_daily_05(rows):
+    """日榜：只取 05 分，6:05 读官方涨幅，其余与前一条 05 分作差"""
+    rows = sorted([r for r in rows if r["_dt"].minute == 5], key=lambda r: r["_dt"])
     out = []
     prev = None
     for r in rows:
         dt = r["_dt"]
-        rec = {c: r.get(c, "") for c in COMBINED_06_COLS}
+        rec = {c: r.get(c, "") for c in COMBINED_05_COLS}
         rec["时间"] = r.get("时间", "")
         rec["榜单"] = "日榜"
 
-        if _is_six_six(dt):
+        if _is_six_five(dt):
             rec["涨幅"] = r.get("涨幅", "")
             for d in DIMS:
                 rec[f"{d}涨幅"] = r.get(f"{d}涨幅", "")
@@ -258,31 +258,31 @@ def _build_daily_06(rows):
     return out
 
 
-def _build_weekly_06(rows):
+def _build_weekly_05(rows):
     """
-    周榜：只取 06 分。
-    周一 1:06 与周一 0:26 作差（0:26 从 weekly.csv 找，不进入输出）。
-    其余 06 分与前一条 06 分作差。
+    周榜：只取 05 分。
+    周一 1:05 与周一 0:25 作差（0:25 从 weekly.csv 找，不进入输出）。
+    其余 05 分与前一条 05 分作差。
     综合原值涨幅按两个操作数中小数位更多的位数保留。
     """
     rows_all = sorted(rows, key=lambda r: r["_dt"])
-    rows_06 = [r for r in rows_all if r["_dt"].minute == 6]
+    rows_05 = [r for r in rows_all if r["_dt"].minute == 5]
 
-    monday_026 = {}
+    monday_025 = {}
     for r in rows_all:
-        if _is_monday_026(r["_dt"]):
-            monday_026[r["_dt"].date()] = r
+        if _is_monday_025(r["_dt"]):
+            monday_025[r["_dt"].date()] = r
 
     out = []
     prev = None
-    for r in rows_06:
+    for r in rows_05:
         dt = r["_dt"]
-        rec = {c: r.get(c, "") for c in COMBINED_06_COLS}
+        rec = {c: r.get(c, "") for c in COMBINED_05_COLS}
         rec["时间"] = r.get("时间", "")
         rec["榜单"] = "周榜"
 
-        if _is_monday_106(dt):
-            base = monday_026.get(dt.date())
+        if _is_monday_105(dt):
+            base = monday_025.get(dt.date())
             if base:
                 rec["涨幅"] = _delta(r.get("综合得分"), base.get("综合得分"))
                 for d in DIMS:
@@ -314,17 +314,17 @@ def _build_weekly_06(rows):
     return out
 
 
-def export_combined_06():
+def export_combined_05():
     daily_rows = _read_rows("daily.csv")
     weekly_rows = _read_rows("weekly.csv")
 
-    daily_06 = _build_daily_06(daily_rows)
-    weekly_06 = _build_weekly_06(weekly_rows)
+    daily_05 = _build_daily_05(daily_rows)
+    weekly_05 = _build_weekly_05(weekly_rows)
 
     by_time = {}
-    for rec in daily_06:
+    for rec in daily_05:
         by_time.setdefault(rec["时间"], {})["日榜"] = rec
-    for rec in weekly_06:
+    for rec in weekly_05:
         by_time.setdefault(rec["时间"], {})["周榜"] = rec
 
     merged = []
@@ -335,12 +335,12 @@ def export_combined_06():
         if "周榜" in group:
             merged.append(group["周榜"])
 
-    with open(COMBINED_06, "w", newline="", encoding="utf-8-sig") as f:
-        w = csv.DictWriter(f, fieldnames=COMBINED_06_COLS, extrasaction="ignore")
+    with open(COMBINED_05, "w", newline="", encoding="utf-8-sig") as f:
+        w = csv.DictWriter(f, fieldnames=COMBINED_05_COLS, extrasaction="ignore")
         w.writeheader()
         w.writerows(merged)
 
-    print(f"写入 {COMBINED_06}，共 {len(merged)} 行（日榜 {len(daily_06)} 条，周榜 {len(weekly_06)} 条）")
+    print(f"写入 {COMBINED_05}，共 {len(merged)} 行（日榜 {len(daily_05)} 条，周榜 {len(weekly_05)} 条）")
 
 
 # ========== 主流程 ==========
@@ -348,8 +348,8 @@ with httpx.Client(headers=HEAD, timeout=20) as c:
     save("daily.csv", get_daily(c))
     save("weekly.csv", get_weekly(c))
 
-# 每次运行都重新生成 combined_06.csv（全量覆盖）
+# 每次运行都重新生成 combined_05.csv（全量覆盖）
 try:
-    export_combined_06()
+    export_combined_05()
 except Exception as e:
-    print("combined_06.csv 生成失败：", e)
+    print("combined_05.csv 生成失败：", e)
