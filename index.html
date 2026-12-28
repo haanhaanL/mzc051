@@ -1460,7 +1460,7 @@ function deltaYAxis(arrs, maxCap) {
   }
 
   const raw = maxV * 1.05;
-  const niceSteps = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20];
+  const niceSteps = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20];
   let step = niceSteps[niceSteps.length - 1];
   for (const c of niceSteps) {
     if (raw / c <= SEGMENTS) { step = c; break; }
@@ -1473,10 +1473,9 @@ function deltaYAxis(arrs, maxCap) {
   return { min: 0, max: yMax, interval: step, splitNumber: SEGMENTS };
 }
 
-// 步长对应的小数位数，用于刻度标签格式化，避免浮点噪声
 function deltaAxisDp(step) {
   if (!step || step >= 1) return 0;
-  return Math.min(5, Math.ceil(-Math.log10(step)) + 1);
+  return 1;
 }
 
 // —— 日榜增幅图：查看日期选择器（默认今日，最早 2026-11-16），只显示选中日曲线 ——
