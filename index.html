@@ -1449,6 +1449,9 @@ function hourDiffArr(vals, dp = 2) {
 // —— 日榜增幅图：查看日期选择器（默认今日，最早 2026-11-16），只显示选中日曲线 ——
 let deltaCompareKey = null;
 
+// —— 日榜增幅图：查看日期选择器（默认今日，最早 2026-11-16），只显示选中日曲线 ——
+let deltaCompareKey = null;
+
 function renderDeltaChart() {
   const series = dailySeries();
   const legendEl = document.getElementById("deltaLegend");
@@ -1506,8 +1509,9 @@ function renderDeltaChart() {
     emphasis: { focus: "series" }
   }];
 
-  // 纵轴按所选日期的最大增幅定轴，切日期随数据变化
+  // 纵轴固定 5 个区间，最大值随所选日期自适应
   const yAxisCfg = deltaYAxis([selArr || []]);
+  const dp = deltaAxisDp(yAxisCfg.interval);
 
   chartDelta.setOption({
     tooltip: {
@@ -1547,14 +1551,19 @@ function renderDeltaChart() {
     },
     yAxis: {
       type: "value",
-      ...yAxisCfg,
+      min: yAxisCfg.min,
+      max: yAxisCfg.max,
+      interval: yAxisCfg.interval,
+      splitNumber: 5,
       axisLabel: {
         fontSize: 10,
         color: "#888",
-        // 固定标签宽度，数据变化时纵轴与图表左边界不再移动
         width: 30,
         overflow: "truncate",
-        formatter: function (v) { return (v > 0 ? "+" : "") + v; }
+        formatter: function (v) {
+          const s = Number(v).toFixed(dp);
+          return (v > 0 ? "+" : "") + s;
+        }
       },
       axisLine: { lineStyle: { color: "#f0d6e4" } },
       splitLine: { lineStyle: { color: "#faf0f6" } }
@@ -1566,26 +1575,35 @@ function renderDeltaChart() {
 
 // 增幅图表共用 y 轴：最低 0、最大值自适应、固定等间距刻度；maxCap 可选上限（超出部分不展示）
 function deltaYAxis(arrs, maxCap) {
+  const SEGMENTS = 5;
   let maxV = 0;
   arrs.forEach(arr => arr.forEach(v => {
     if (v !== null && v !== undefined && !isNaN(v) && v > maxV) maxV = v;
   }));
   if (typeof maxCap === "number") maxV = Math.min(maxV, maxCap);
-  let interval, yMax;
+
   if (maxV <= 0) {
-    interval = 1; yMax = 5;
-  } else {
-    // 增幅通常很小，补充小数档位，避免微小涨幅刻度过粗
-    const raw = maxV * 1.05;
-    interval = 0.01;
-    for (const c of [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20]) {
-      interval = c;
-      if (Math.ceil(raw / c) <= 6) break;
-    }
-    yMax = Math.ceil(raw / interval) * interval;
+    return { min: 0, max: SEGMENTS, interval: 1, splitNumber: SEGMENTS };
   }
-  if (typeof maxCap === "number" && yMax > maxCap) yMax = maxCap;
-  return { min: 0, max: yMax, interval: interval };
+
+  const raw = maxV * 1.05;
+  const niceSteps = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20];
+  let step = niceSteps[niceSteps.length - 1];
+  for (const c of niceSteps) {
+    if (raw / c <= SEGMENTS) { step = c; break; }
+  }
+  let yMax = step * SEGMENTS;
+  if (typeof maxCap === "number" && yMax > maxCap) {
+    yMax = maxCap;
+    step = maxCap / SEGMENTS;
+  }
+  return { min: 0, max: yMax, interval: step, splitNumber: SEGMENTS };
+}
+
+// 步长对应的小数位数，用于刻度标签格式化，避免浮点噪声
+function deltaAxisDp(step) {
+  if (!step || step >= 1) return 0;
+  return Math.min(5, Math.ceil(-Math.log10(step)) + 1);
 }
 
 // —— 周榜增幅：数据取周榜（weekly.csv），每条曲线窗口为当天 00:25 → 次日 00:15，每小时取一个点；
@@ -1662,6 +1680,8 @@ function deltaWeekSeries() {
 
 let deltaWeekCompareKey = null;
 
+let deltaWeekCompareKey = null;
+
 function renderDeltaWeekChart() {
   const series = deltaWeekSeries();
   const legendEl = document.getElementById("deltaWeekLegend");
@@ -1706,8 +1726,9 @@ function renderDeltaWeekChart() {
     emphasis: { focus: "series" }
   }];
 
-  // 纵轴按所选日期的最大增幅定轴，随 tab（指标）自适应
+  // 纵轴固定 5 个区间，最大值随所选日期自适应
   const yAxisCfg = deltaYAxis([selCurve ? selCurve.arr : []]);
+  const dp = deltaAxisDp(yAxisCfg.interval);
 
   chartDeltaWeek.setOption({
     tooltip: {
@@ -1747,14 +1768,19 @@ function renderDeltaWeekChart() {
     },
     yAxis: {
       type: "value",
-      ...yAxisCfg,
+      min: yAxisCfg.min,
+      max: yAxisCfg.max,
+      interval: yAxisCfg.interval,
+      splitNumber: 5,
       axisLabel: {
         fontSize: 10,
         color: "#888",
-        // 固定标签宽度，数据变化时纵轴与图表左边界不再移动
         width: 30,
         overflow: "truncate",
-        formatter: function (v) { return (v > 0 ? "+" : "") + v; }
+        formatter: function (v) {
+          const s = Number(v).toFixed(dp);
+          return (v > 0 ? "+" : "") + s;
+        }
       },
       axisLine: { lineStyle: { color: "#f0d6e4" } },
       splitLine: { lineStyle: { color: "#faf0f6" } }
